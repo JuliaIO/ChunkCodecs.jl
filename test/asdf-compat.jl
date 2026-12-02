@@ -33,6 +33,10 @@ jl_to_py = [
         for typesize in [1, 8]
         for compressor in ["blosclz", "lz4", "lz4hc", "zlib", "zstd"]
     ];
+    [(LZ4ASDFEncodeOptions(;compressionLevel, blockSize),               "lz4",  5)
+        for compressionLevel in [-1, 0, 5]
+        for blockSize in [10, 1000, 2^22]
+    ];
     [(LZ4FrameEncodeOptions(;
         compressionLevel,
         blockSizeID,
@@ -67,6 +71,10 @@ py_to_jl = [
         for shuffle in 0:2
         for typesize in [1, 8]
         for cname in ["blosclz", "lz4", "lz4hc", "zlib", "zstd"]
+    ];
+    [("lz4",  (;mode, compression_block_size),                     LZ4ASDFCodec(),    5)
+        for mode in ["default", "fast", "high_compression"]
+        for compression_block_size in [10, 1000, 2^22]
     ];
     [("lz4f", (;
         compression_level,

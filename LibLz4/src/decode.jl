@@ -513,3 +513,98 @@ function try_decode!(d::LZ4HDF5DecodeOptions, dst::AbstractVector{UInt8}, src::A
         return decoded_size
     end
 end
+
+
+"""
+    struct LZ4ASDFDecodeOptions <: DecodeOptions
+    LZ4ASDFDecodeOptions(; kwargs...)
+
+LZ4 ASDF format compression using liblz4: https://lz4.org/
+
+This is the format of the `lz4` block compression in the Python `asdf` library
+for the Advanced Scientific Data Format: https://github.com/asdf-format/asdf
+
+The encoded data is a concatenation of zero or more blocks.
+Each block is a 4-byte big-endian unsigned integer size `n` followed by
+`n` bytes in the [`LZ4NumcodecsCodec`](@ref) format.
+
+This format is documented in https://github.com/asdf-format/asdf/blob/14c40c83fc3cca7285b59be3976bd29e2ba35543/asdf/_compression.py#L65
+
+This format is NOT compatible with the `lz4` CLI.
+
+# Keyword Arguments
+
+- `codec::LZ4ASDFCodec=LZ4ASDFCodec()`
+"""
+struct LZ4ASDFDecodeOptions <: DecodeOptions
+    codec::LZ4ASDFCodec
+end
+function LZ4ASDFDecodeOptions(;
+        codec::LZ4ASDFCodec=LZ4ASDFCodec(),
+        kwargs...
+    )
+    LZ4ASDFDecodeOptions(codec)
+end
+
+is_thread_safe(::LZ4ASDFDecodeOptions) = true
+
+can_concatenate(::LZ4ASDFDecodeOptions) = true
+
+function load_u32be(src::AbstractVector{UInt8}, pos::Int64)::Int64
+    r = Int64(0)
+    for i in 0:3
+        r |= Int64(src[begin+pos+i])<<((3-i)*8)
+    end
+    r
+end
+
+function try_find_decoded_size(::LZ4ASDFDecodeOptions, src::AbstractVector{UInt8})::Int64
+    block_d = LZ4NumcodecsDecodeOptions()
+    src_size::Int64 = length(src)
+    src_pos = Int64(0)
+    decoded_size = Int64(0)
+    while src_pos < src_size
+        if src_size - src_pos < 4
+            throw(LZ4DecodingError("unexpected end of input"))
+        end
+        local c_size = load_u32be(src, src_pos)
+        src_pos += 4
+        if src_size - src_pos < c_size
+            throw(LZ4DecodingError("unexpected end of input"))
+        end
+        local b_size = try_find_decoded_size(block_d, @view(src[begin+src_pos:begin+src_pos+c_size-1]))
+        if b_size > typemax(Int64) - decoded_size
+            throw(LZ4DecodingError("decoded size is too large"))
+        end
+        decoded_size += b_size
+        src_pos += c_size
+    end
+    decoded_size
+end
+
+function try_decode!(d::LZ4ASDFDecodeOptions, dst::AbstractVector{UInt8}, src::AbstractVector{UInt8}; kwargs...)::MaybeSize
+    check_contiguous(dst)
+    check_contiguous(src)
+    decoded_size::Int64 = try_find_decoded_size(d, src)
+    src_size::Int64 = length(src)
+    dst_size::Int64 = length(dst)
+    if decoded_size > dst_size
+        return NOT_SIZE
+    end
+    block_d = LZ4NumcodecsDecodeOptions()
+    src_pos = Int64(0)
+    dst_pos = Int64(0)
+    while src_pos < src_size
+        # block sizes were already validated by try_find_decoded_size
+        local c_size = load_u32be(src, src_pos)
+        src_pos += 4
+        local src_block = @view(src[begin+src_pos:begin+src_pos+c_size-1])
+        local b_size = try_find_decoded_size(block_d, src_block)
+        local ret = try_decode!(block_d, @view(dst[begin+dst_pos:begin+dst_pos+b_size-1]), src_block)
+        @assert Int64(ret) == b_size
+        src_pos += c_size
+        dst_pos += b_size
+    end
+    @assert dst_pos == decoded_size
+    return decoded_size
+end
