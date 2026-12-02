@@ -376,3 +376,93 @@ function try_encode!(e::LZ4HDF5EncodeOptions, dst::AbstractVector{UInt8}, src::A
         return dst_size - dst_left
     end
 end
+
+
+"""
+    struct LZ4ASDFEncodeOptions <: EncodeOptions
+    LZ4ASDFEncodeOptions(; kwargs...)
+
+LZ4 ASDF format compression using liblz4: https://lz4.org/
+
+This is the format of the `lz4` block compression in the Python `asdf` library
+for the Advanced Scientific Data Format: https://github.com/asdf-format/asdf
+
+The encoded data is a concatenation of zero or more blocks.
+Each block is a 4-byte big-endian unsigned integer size `n` followed by
+`n` bytes in the [`LZ4NumcodecsCodec`](@ref) format.
+
+This format is documented in https://github.com/asdf-format/asdf/blob/14c40c83fc3cca7285b59be3976bd29e2ba35543/asdf/_compression.py#L65
+
+This format is NOT compatible with the `lz4` CLI.
+
+# Keyword Arguments
+
+- `codec::LZ4ASDFCodec=LZ4ASDFCodec()`
+- `compressionLevel::Integer=0`: Compression level, 0: default (fast mode); values > $(LZ4_MAX_CLEVEL) count as $(LZ4_MAX_CLEVEL); values < 0 trigger fast acceleration.
+- `blockSize::Integer=2^22`: Decompressed bytes per block. Must be in `1:$(LZ4_MAX_INPUT_SIZE)`. The default matches the default `compression_block_size` of the Python `asdf` library, which rounds it down to a whole number of array elements.
+"""
+struct LZ4ASDFEncodeOptions <: EncodeOptions
+    codec::LZ4ASDFCodec
+    compressionLevel::Int32
+    blockSize::Int32
+end
+function LZ4ASDFEncodeOptions(;
+        codec::LZ4ASDFCodec=LZ4ASDFCodec(),
+        compressionLevel::Integer=0,
+        blockSize::Integer=2^22,
+        kwargs...
+    )
+    check_in_range(1:LZ4_MAX_INPUT_SIZE; blockSize)
+    _clamped_compression_level = clamp(compressionLevel, LZ4_MIN_CLEVEL, LZ4_MAX_CLEVEL)
+    LZ4ASDFEncodeOptions(codec, _clamped_compression_level, blockSize)
+end
+
+is_thread_safe(::LZ4ASDFEncodeOptions) = true
+
+# Each block adds at most 8 header bytes plus the LZ4 compress bound of the block to the output.
+# That is 25 bytes per input byte if blockSize is 1, so this prevents encode_bound from overflowing.
+decoded_size_range(::LZ4ASDFEncodeOptions) = Int64(0):Int64(1):(typemax(Int64)÷Int64(25))
+
+function encode_bound(e::LZ4ASDFEncodeOptions, src_size::Int64)::Int64
+    if src_size > last(decoded_size_range(e))
+        typemax(Int64)
+    else
+        block_size = clamp(src_size, Int64(1), Int64(e.blockSize))
+        nblocks = cld(src_size, block_size)
+        nblocks*(unsafe_lz4_compressbound(block_size) + Int64(8))
+    end
+end
+
+function try_encode!(e::LZ4ASDFEncodeOptions, dst::AbstractVector{UInt8}, src::AbstractVector{UInt8}; kwargs...)::MaybeSize
+    check_contiguous(dst)
+    check_contiguous(src)
+    src_size::Int64 = length(src)
+    dst_size::Int64 = length(dst)
+    check_in_range(decoded_size_range(e); src_size)
+    block_size = Int64(e.blockSize)
+    block_e = LZ4NumcodecsEncodeOptions(; compressionLevel=e.compressionLevel)
+    src_pos = Int64(0)
+    dst_pos = Int64(0)
+    while src_pos < src_size
+        local b_size = min(src_size - src_pos, block_size)
+        if dst_size - dst_pos < 4
+            return NOT_SIZE
+        end
+        local ret = try_encode!(
+            block_e,
+            @view(dst[begin+dst_pos+4:end]),
+            @view(src[begin+src_pos:begin+src_pos+b_size-1]),
+        )
+        if !is_size(ret)
+            return NOT_SIZE
+        end
+        local c_size = Int64(ret)
+        # Store block compressed size as big endian unsigned 32 bit
+        for i in 0:3
+            dst[begin+dst_pos+i] = (c_size>>>((3-i)*8))%UInt8
+        end
+        dst_pos += Int64(4) + c_size
+        src_pos += b_size
+    end
+    return dst_pos
+end
