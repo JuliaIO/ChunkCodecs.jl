@@ -6,7 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## Unreleased
 
-- Added support for LZ4 ASDF
+## [v1.1.0](https://github.com/JuliaIO/ChunkCodecs.jl/tree/LibLz4-v1.1.0) - 2026-12-15
+
+- Added support for LZ4 ASDF [#101](https://github.com/JuliaIO/ChunkCodecs.jl/pull/101)
 
 ## [v1.0.0](https://github.com/JuliaIO/ChunkCodecs.jl/tree/LibLz4-v1.0.0) - 2025-08-30
 
