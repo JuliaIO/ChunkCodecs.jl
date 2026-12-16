@@ -6,6 +6,7 @@ using the lz4 C library <https://lz4.org/>
 1. `LZ4FrameCodec`, `LZ4FrameEncodeOptions`, `LZ4FrameDecodeOptions`
 1. `LZ4BlockCodec`, `LZ4BlockEncodeOptions`, `LZ4BlockDecodeOptions`
 1. `LZ4NumcodecsCodec`, `LZ4NumcodecsEncodeOptions`, `LZ4NumcodecsDecodeOptions`
+1. `LZ4ASDFCodec`, `LZ4ASDFEncodeOptions`, `LZ4ASDFDecodeOptions`
 
 ## Example
 

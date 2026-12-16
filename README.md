@@ -19,6 +19,7 @@ A consistent Julia interface for lossless encoding and decoding of bytes in memo
 | LZ4HDF5 |  | ChunkCodecLibLz4 | ✅ | ✅ | ✅ |
 | LZ4Frame | .lz4 | ChunkCodecLibLz4 | ✅ | ✅ | ✅ |
 | LZ4Block |  | ChunkCodecLibLz4 | ✅ | ✅ | ✅ |
+| LZ4ASDF |  | ChunkCodecLibLz4 | ✅ | ✅ | ✅ |
 | Gzip | .gz RFC1952 | ChunkCodecLibZlib | ✅ | ✅ | ✅ |
 | Deflate | RFC1951 | ChunkCodecLibZlib | ✅ | ✅ | ✅ |
 | BZ2 | .bz2 bzip2 | ChunkCodecLibBzip2 | ✅ | ✅ | ✅ |

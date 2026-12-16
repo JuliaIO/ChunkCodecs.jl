@@ -11,7 +11,8 @@ using ChunkCodecCore:
     grow_dst!,
     DecodingError,
     MaybeSize,
-    NOT_SIZE
+    NOT_SIZE,
+    is_size
 import ChunkCodecCore:
     decode_options,
     can_concatenate,
@@ -35,6 +36,9 @@ export LZ4FrameCodec,
     LZ4HDF5Codec,
     LZ4HDF5EncodeOptions,
     LZ4HDF5DecodeOptions,
+    LZ4ASDFCodec,
+    LZ4ASDFEncodeOptions,
+    LZ4ASDFDecodeOptions,
     LZ4DecodingError
 
 # reexport ChunkCodecCore
@@ -126,6 +130,30 @@ See also [`LZ4HDF5EncodeOptions`](@ref) and [`LZ4HDF5DecodeOptions`](@ref)
 struct LZ4HDF5Codec <: Codec
 end
 decode_options(::LZ4HDF5Codec) = LZ4HDF5DecodeOptions() # default decode options
+
+"""
+    struct LZ4ASDFCodec <: Codec
+    LZ4ASDFCodec()
+
+LZ4 ASDF format compression using liblz4: https://lz4.org/
+
+This is the format of the `lz4` block compression in the Python `asdf` library
+for the Advanced Scientific Data Format: https://github.com/asdf-format/asdf
+It is not part of the ASDF standard, which only defines `zlib` and `bzp2` compression.
+
+The encoded data is a concatenation of zero or more blocks.
+Each block is a 4-byte big-endian unsigned integer size `n` followed by
+`n` bytes in the [`LZ4NumcodecsCodec`](@ref) format.
+
+This format is documented in https://github.com/asdf-format/asdf/blob/14c40c83fc3cca7285b59be3976bd29e2ba35543/asdf/_compression.py#L65
+
+This format is NOT compatible with the `lz4` CLI.
+
+See also [`LZ4ASDFEncodeOptions`](@ref) and [`LZ4ASDFDecodeOptions`](@ref)
+"""
+struct LZ4ASDFCodec <: Codec
+end
+decode_options(::LZ4ASDFCodec) = LZ4ASDFDecodeOptions() # default decode options
 
 include("encode.jl")
 include("decode.jl")
