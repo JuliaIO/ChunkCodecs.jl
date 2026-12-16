@@ -564,7 +564,7 @@ function try_find_decoded_size(::LZ4ASDFDecodeOptions, src::AbstractVector{UInt8
     src_pos = Int64(0)
     decoded_size = Int64(0)
     while src_pos < src_size
-        if src_size - src_pos < 4
+        if src_size - src_pos < 9
             throw(LZ4DecodingError("unexpected end of input"))
         end
         local c_size = load_u32be(src, src_pos)

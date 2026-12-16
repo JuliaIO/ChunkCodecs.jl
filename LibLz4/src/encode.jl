@@ -427,9 +427,10 @@ function encode_bound(e::LZ4ASDFEncodeOptions, src_size::Int64)::Int64
     if src_size > last(decoded_size_range(e))
         typemax(Int64)
     else
-        block_size = clamp(src_size, Int64(1), Int64(e.blockSize))
-        nblocks = cld(src_size, block_size)
-        nblocks*(unsafe_lz4_compressbound(block_size) + Int64(8))
+        block_size = Int64(e.blockSize)
+        n_full_blocks, partial_block_size = divrem(src_size, block_size)
+        partial_bound = ifelse(iszero(partial_block_size), Int64(0), unsafe_lz4_compressbound(partial_block_size) + Int64(8))
+        n_full_blocks*(unsafe_lz4_compressbound(block_size) + Int64(8)) + partial_bound
     end
 end
 
@@ -445,7 +446,7 @@ function try_encode!(e::LZ4ASDFEncodeOptions, dst::AbstractVector{UInt8}, src::A
     dst_pos = Int64(0)
     while src_pos < src_size
         local b_size = min(src_size - src_pos, block_size)
-        if dst_size - dst_pos < 4
+        if dst_size - dst_pos < 9
             return NOT_SIZE
         end
         local ret = try_encode!(
